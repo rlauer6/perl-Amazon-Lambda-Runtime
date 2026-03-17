@@ -1,21 +1,24 @@
-AC_INIT([perl-Amazon-Lambda-Runtime], [0.0.1], [rlauer6@comcast.net], [perl-Amazon-Lambda-Runtime])
+AC_INIT([perl-Amazon-Lambda-Runtime], [0.0.2], [rlauer6@comcast.net], [perl-Amazon-Lambda-Runtime])
 
 __poor_mans_expand_file_name () {
     _tmp_name=$1
     _tmp_last="`eval echo '${'"${_tmp_name}"'}'`"
-    if test -z "${_tmp_last}"; then
-        printf "__poor_mans_expand_file_name() (WARNING): var \"%s\" is empty\n" \
-          "${_tmp_name}" 1>&2
-        return 0;  # nothing to do
-    fi
-    _tmp_last_expanded="`eval echo ${_tmp_last}`"
+    
+#    if test -z "${_tmp_last}"; then
+#        printf "__poor_mans_expand_file_name() (WARNING): var \"%s\" is empty\n" \
+#          "${_tmp_name}" 1>&2
+#        return 0;  # nothing to do
+#    fi
+    
+    _tmp_last_expanded="`eval echo '${_tmp_last}'`"
+    
     while test "${_tmp_last_expanded}" != "${_tmp_last}"; do
 
         # Set 'last' hold var to most recently expanded version...
         _tmp_last="${_tmp_last_expanded}"
 
         # ...and try to expand further.
-        _tmp_last_expanded="`eval echo ${_tmp_last_expanded}`"
+        _tmp_last_expanded="`eval echo '${_tmp_last_expanded}'`"
     done
     printf "%s\n" "${_tmp_last_expanded}"
     unset _tmp_last_expanded
@@ -66,6 +69,9 @@ do_subst_command='do_subst = sed \
   -e '"'"'s,[@]logdir[@],$(logdir),g'"'"' \
 \
   -e '"'"'s,[@]perl_layer_version[@],$(perl_layer_version),g'"'"' \
+  -e '"'"'s,[@]perl_version[@],$(perl_version),g'"'"' \
+  -e '"'"'s,[@]perl_version_sc[@],$(perl_version_sc),g'"'"' \
+  -e '"'"'s,[@]perl_runtime_version[@],$(perl_runtime_version),g'"'"' \
   -e '"'"'s,[@]aws_cli[@],$(aws_cli),g'"'"' \
   -e '"'"'s,[@]jq[@],$(jq),g'"'"' \
   -e '"'"'s,[@]curl[@],$(curl),g'"'"' \
@@ -115,6 +121,12 @@ AC_PATH_PROG([CPANM],[cpanm],[],[$PATH$PATH_SEPARATOR/usr/local/bin])
 
 if test -z "$CPANM"; then
   AC_MSG_ERROR([cpanm not found?])
+fi
+
+AC_PATH_PROG([DOCKER],[docker],[],[$PATH$PATH_SEPARATOR/usr/local/bin])
+
+if test -z "$DOCKER"; then
+  AC_MSG_ERROR([docker not found?])
 fi
 
 AC_PATH_PROG([JQ],[jq],[],[$PATH$PATH_SEPARATOR/usr/local/bin])
@@ -184,14 +196,6 @@ if test -z "$CURL"; then
 fi
 
 AC_SUBST([CURL])
-
-AC_PATH_PROG([OPENSSL],[openssl])
-
-if test -z "$OPENSSL"; then
-  AC_MSG_ERROR([openssl not found?])
-fi
-
-AC_SUBST([OPENSSL])
 
 AC_PATH_PROG([ENV],[env])
 
@@ -286,6 +290,21 @@ if test -z "$AWS_PROFILE"; then
 fi
 
 AC_SUBST([AWS_PROFILE])  
+
+
+AC_ARG_WITH([email],[  --with-email (defaults to $EMAIL)],
+	[
+    if test -n "$withval"; then
+       EMAIL="${withval}"
+    fi
+        ]
+)
+
+if test -z "$EMAIL"; then
+   EMAIL='anonymous <anonymouse@example.com>'
+fi
+
+AC_SUBST([EMAIL])  
 
 AC_ARG_WITH([aws_account],[  --with-aws-account],
 	[
@@ -384,26 +403,6 @@ LAMBDA_HANDLER_PREFIX=${LAMBDA_HANDLER%%.*}
 
 AC_SUBST([LAMBDA_HANDLER_PREFIX])  
 
-AC_ARG_WITH([lambda_module_version],[  --with-lambda-module-version],
-	[
-    if test -n "$withval"; then
-       LAMBDA_MODULE_VERSION="${withval}"
-    fi
-        ]
-)
-
-AC_SUBST([LAMBDA_MODULE_VERSION])  
-
-AC_ARG_WITH([perl_layer_version],[  --with-perl-layer-version],
-	[
-    if test -n "$withval"; then
-       PERL_LAYER_VERSION="${withval}"
-    fi
-        ]
-)
-
-AC_SUBST([PERL_LAYER_VERSION])
-
 PERL_VERSION=$(perl -e 'print sprintf("%vd\n", $^V);')
 
 AC_ARG_WITH([perl_version],[  --with-perl-version],
@@ -415,6 +414,30 @@ AC_ARG_WITH([perl_version],[  --with-perl-version],
 )
 
 AC_SUBST([PERL_VERSION])
+
+LAMBDA_LAYERS=""
+
+AC_ARG_WITH([lambda-layers],[  --with-lambda-layers],
+	[
+    if test -n "$withval"; then
+       LAMBDA_LAYERS="${withval}"
+    fi
+        ]
+)
+
+AC_SUBST([LAMBDA_LAYERS])
+
+CPRL_LAYER=""
+
+AC_ARG_WITH([cprl-layer],[  --with-cprl-layer],
+	[
+    if test -n "$withval"; then
+       CPRL_LAYER="${withval}"
+    fi
+        ]
+)
+
+AC_SUBST([CPRL_LAYER])
 
 perl5libdir=\${datadir}/perl5
 
@@ -454,6 +477,9 @@ AC_ARG_ENABLE([perl-syntax-check],
 
 AC_CONFIG_FILES([
     Makefile
+    runtime/Makefile
+    lambda/Makefile
+    custom-runtime/Makefile
     src/Makefile
     src/main/Makefile
     src/main/bash/Makefile
@@ -476,5 +502,8 @@ printf "                    VPC_CONFIG: %s\n" "`__poor_mans_expand_file_name VPC
 printf "                   MEMORY_SIZE: %s\n" "`__poor_mans_expand_file_name MEMORY_SIZE`"
 printf "                       TIMEOUT: %s\n" "`__poor_mans_expand_file_name TIMEOUT`"
 printf "                  PERL_VERSION: %s\n" "`__poor_mans_expand_file_name PERL_VERSION`"
+printf "                 LAMBDA_LAYERS: %s\n" "`__poor_mans_expand_file_name LAMBDA_LAYERS`"
+printf "                    CPRL_LAYER: %s\n" "`__poor_mans_expand_file_name CPRL_LAYER`"
 printf "                   ENVIRONMENT: %s\n" "`__poor_mans_expand_file_name ENVIRONMENT`"
+printf "                         EMAIL: %s\n" "`__poor_mans_expand_file_name EMAIL`"
 printf "\n"

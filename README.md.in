@@ -131,8 +131,8 @@ In order to create a Perl Lambda you need:
 .     |           |                                                       |      .
 .     | bootstrap |              plambda.pl                               |      .
 .     |           |          Amazon::Lambda::Runtime                      |      .
-.     +-----------+-------------------------------------------------------+      .
-.     |                    optional Perl Layer  (e.g. perl-5_28_1)        |      .
+.     +           |                                                       |      .
+.     |           |    Perl installation (/opt/perl-{version})            |      .   
 .     +-----------+-------------------------------------------------------+      .
 .     |                  Lambda Execution Environment                     |      .
 .     |                                                                   |      .
@@ -159,7 +159,11 @@ custom runtime layer.
 
 * Item #3 (a Perl layer) above is either unnecessary if you use the
   system version of `perl` found in the Lambda environment or is
-  [somewhat trivial to concoct](#creating-a-perl-layer).
+  [somewhat trivial to concoct](#creating-a-perl-layer). _Note: I'm no
+  longer considering this an optional component.  The default Perl
+  environment is not suitable for current Perl development and best
+  practice is now to bundle version of Perl with the custom runtime
+  environment._
 
 * Item #4 (IAM role) is something your cloud SysOps team will create
   for you or you'll create on your own if your user or role
@@ -396,9 +400,7 @@ aws:
   region: us-east-1
 handler: Lambda.handler
 layers:
-  perl-runtime:
-    version: 128
-  perl-5_28_1:
+  perl-runtime-5_28_1
     version: 1
 vpc-config:
   subnet-ids:

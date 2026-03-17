@@ -4,6 +4,8 @@ use Data::Dumper;
 use File::Touch;
 use Cwd;
 
+# command_install handles build and install commands
+
 sub command_install {
   my %args = @_;
   my %options = %{$args{options}};
@@ -59,6 +61,7 @@ sub command_install {
         $target = 'runtime-layer';
       }
       elsif ( $sub_command eq 'build' ) {
+        # why not just make clean?
         unlink "$lambda_dir/perl-runtime.zip"
           if $options{force};
 
@@ -86,7 +89,6 @@ sub command_install {
   
       $revision_id = $function_details->{RevisionId};
 
-      
       $md5 = file_md5("$lambda_dir/$module.zip")
         if -e "$lambda_dir/$module.zip";
       
@@ -96,8 +98,16 @@ sub command_install {
         $target = 'lambda';
       }
       elsif ( $sub_command eq 'build' ) {
-        rename "$module.zip", "$module.zip~"
-          if -e "$module.zip" && ! $options{dryrun};
+         
+        if (-e "$lambda_dir/$module.zip" && ! $options{dryrun} ) {
+          rename "$lambda_dir/$module.zip", "$lambda_dir/$module.zip~";
+          print "saving previsous zip file $lambda_dir/$module.zip\n"
+            if $options{verbose};
+        }
+        else {
+          print "$lambda_dir/$module.zip does exist.\n"
+            if $options{verbose};
+        }
         
         touch "$module.pm"
           if $options{force};

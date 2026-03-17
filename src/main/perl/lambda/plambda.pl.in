@@ -3,13 +3,22 @@
 use strict;
 use warnings;
 
-my $lambda = shift;
+########################################################################
+sub main {
+########################################################################
 
-require "$lambda.pm";
+  my ($lambda) = @_;
 
-$lambda->new->run;
+  require "$lambda.pm";
 
-exit 0;
+  return $lambda->new->run;
+}
+
+exit main();
+
+1;
+
+__END__
 
 =pod
 
@@ -19,15 +28,15 @@ plambda.pl
 
 =head1 SYNOPSIS
 
- /usr/bin/perl -I $perl5libdir -I $LAMBDA_TASK_ROOT/local/lib/perl5 /opt/plambda.pl $module
+ /usr/bin/env perl -I $perl5libdir -I $LAMBDA_TASK_ROOT/local/lib/perl5 /opt/plambda.pl $module
 
 =head1 DESCRIPTION
 
-Stub driver that invokes your AWS Lambda method.  Part of the Perl Lambda Runtime system.
+Stub driver that invokes your AWS Lambda method.  Part of the Perl
+Lambda Runtime system.
 
 =head1 AUTHOR
 
 Rob Lauer - <rlauer6@comcast.net>
 
 =cut
-

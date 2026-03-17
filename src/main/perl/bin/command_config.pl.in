@@ -3,19 +3,41 @@
 use strict;
 use warnings;
 
-use constant {
+# +----------------------------+
+# | AUTOCONF/CONFIGURE OPTIONS |
+# +----------------------------+
+
+  use constant {
     AWS_PROFILE         => '--with-aws-profile',
     AWS_ACCOUNT         => '--with-aws-account',
-    REGION              => '--with-aws-region',  
+    REGION              => '--with-aws-region',
     ROLE                => '--with-role',
     HANDLER             => '--with-handler',
-    PERL_VERSION        => '--with-perl-layer-version',
+    PERL_VERSION        => '--with-perl-version',
     VPC_CONFIG          => '--with-vpc-config',
     ENVIRONMENT         => '--with-environment',
     TIMEOUT             => '--with-timeout',
     MEMORY_SIZE         => '--with-memory-size',
-    EXTRA_LIBS          => '--with-extra-libs'
+    EXTRA_LIBS          => '--with-extra-libs',
+    CPRL_LAYER          => '--with-cprl-layer',
+    RUNTIME_LAYERS      => '--with-runtime-layers',
+    EMAIL               => '--with-email'
   };
+
+my %CONFIGURE = (
+                 HANDLER()            => undef,
+                 AWS_PROFILE()        => undef,
+                 AWS_ACCOUNT()        => undef,
+                 ROLE()               => undef,
+                 PERL_VERSION()       => undef,
+                 VPC_CONFIG()         => undef,
+                 ENVIRONMENT()        => undef,
+                 REGION()             => undef,
+                 TIMEOUT()            => undef,
+                 CPRL_LAYER()         => undef,
+                 RUNTIME_LAYERS()     => undef,
+                 EMAIL()              => undef
+                );
 
 use Data::Dumper;
 
@@ -27,7 +49,7 @@ sub command_config {
   my @parms = @{$options{parms}};
   my ($handler, $module, $plambda) = @args{qw/handler module plambda/};
 
-  my @errors;
+  my @buildspec_errors;
   my @buildspec_warnings;
   
   my $account;
@@ -41,12 +63,9 @@ sub command_config {
   
   foreach my $section (qw/aws handler layers vpc-config environment timeout memory-size extra-libs/) {
     
-    push @errors, "$section is required"
+    push @buildspec_errors, "$section is required"
       if (grep { /$section/ } @required) && ! $buildspec->get($section);
 
-#    push @buildspec_warnings, "the $section section of your buildspec was not found, but is recommended"
-#      if (grep { /$section/ } @recommended) && ! $buildspec->get($section);
-      
     for ("$section") {
     
       log_debug("processing $section");
@@ -63,7 +82,7 @@ sub command_config {
         $account = $aws->{account} || "";
         
         $configure->{+AWS_PROFILE} = $aws->{profile} // $ENV{AWS_PROFILE};
-        $configure->{+AWS_ACCOUNT} = $account or push @errors, "  * specify an AWS account number";
+        $configure->{+AWS_ACCOUNT} = $account or push @buildspec_errors, "  * specify an AWS account number";
 
         # check to see if role exists
         if ( $aws->{role} ) {
@@ -75,10 +94,10 @@ sub command_config {
           $configure->{+ROLE} = $aws->{role};
         }
         else{
-          push @errors, "  * specify a role for the Lambda";
+          push @buildspec_errors, "  * specify a role for the Lambda";
         }
         
-        $configure->{+REGION} = $region or push @errors, "  * specify the AWS region";
+        $configure->{+REGION} = $region or push @buildspec_errors, "  * specify the AWS region";
         next; 
       };
 
@@ -86,10 +105,10 @@ sub command_config {
       /handler/ && do {
         
         unless ( -s "$module.pm" ) {
-          push @errors, "no module named $module.pm found - create $module.pm first";
+          push @buildspec_errors, "no module named $module.pm found - create $module.pm first";
         }
         
-        $configure->{+HANDLER} = $buildspec->get_handler or push @errors, "  * specify a handler name (example: Lambda.handler)";
+        $configure->{+HANDLER} = $buildspec->get_handler or push @buildspec_errors, "  * specify a handler name (example: Lambda.handler)";
         next; 
       };
     
@@ -155,7 +174,7 @@ sub command_config {
       /memory\-size/ && do {
       
         if ( $buildspec->get('memory-size') % 64 ) {
-          push @errors, "memory size must be multiple of 64";
+          push @buildspec_errors, "memory size must be multiple of 64";
         }
         else {
           $configure->{+MEMORY_SIZE} = $buildspec->get('memory-size');
@@ -184,28 +203,10 @@ sub command_config {
   my @available_runtimes = get_available_runtimes();
   
   unless ( keys %layers ) {
-    if ( my $runtime = is_runtime_built(plambda => $plambda ) ) {
-      push @buildspec_warnings, "no layers defined in buildspec.yml...using the built or downloaded runtime: " . colored(['bright_red'], $runtime);
-    }
-    else {
-      my $available_runtime = shift @available_runtimes;
-      
-      if ( $available_runtime ) {
-        push @buildspec_warnings, "no layers defined in buildspec.yml...using the default runtime that will be built (perl-runtime:$available_runtime is available).";
-      }
-      else {
-        push @buildspec_warnings, "no layers defined in buildspec.yml...using the default runtime that will be built.";
-      }
-    }
+    push @buildspec_errors, "at least one layer must be defined that contains the custom Perl runtime environment";
   }
-  else {
-    my $version = $layers{'perl-runtime'} && $layers{'perl-runtime'}->{version} ? $layers{'perl-runtime'}->{version} : '';
-    
-    if ( $version && ! grep { /^$version$/ } @available_runtimes ) {
-      fatal_error("no perl-runtime layer availalble with version: $version");
-    }
-  }
-  
+
+  $configure
   my $runtime_buildspec = $plambda->get_runtime_config;
   
   my @perl_versions = get_available_perl_versions();
@@ -276,7 +277,7 @@ sub command_config {
     warning_message($_);
   }
   
-  unless ( @errors ) {
+  unless ( @buildspec_errors ) {
     log_debug( sub { Dumper [ $configure ] });
     log_debug("writing $setup_path");
     
@@ -313,7 +314,7 @@ sub command_config {
   else {
     non_fatal_error("could not initialize framework. See errors below:");
     
-    foreach (@errors) {
+    foreach (@buildspec_errors) {
       non_fatal_error("\t=> $_");
     }
   }

@@ -183,9 +183,18 @@ make install DESTDIR=/tmp
 cd /tmp/opt
 bucket="$bucket"
 zip -r -9 /tmp/perl-$version.zip perl-$version/*
-test -n "$bucket" && aws s3 cp /tmp/perl-$version.zip "s3://$bucket/perl/$version/perl-$version.zip"
-test -n "$terminate" && shutdown -h now
+
+if test -n "$bucket"; then
+  aws s3 cp /tmp/perl-$version.zip "s3://$bucket/perl/$version/perl-$version.zip"
+fi
+
+if test -n "$terminate"; then
+ shutdown -h now
+fi
+
 eof
+
+echo $subnet_id_option $security_group_ids_option
 
 instance_id=$(aws ec2 run-instances $instance_profile_option \
                   --instance-type $instance_type \

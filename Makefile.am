@@ -1,4 +1,4 @@
-SUBDIRS = . src
+SUBDIRS = . src runtime lambda custom-runtime
 
 perlenv = @ENV@ perl
 lambdadir = src/main/perl/lambda
@@ -19,7 +19,6 @@ EXTRA_DIST = \
     gitignore
 
 LAMBDA_FILES = \
-    runtime-buildspec.yml \
     runtime-buildspec.yml
 
 README = README.md.in
@@ -38,5 +37,5 @@ readme: $(GREADME)
 
 html: $(README_HTML)
 
-clean-local:
-	rm -rf $(LAMBDA_FILES)
+CLEANFILES = \
+    $(LAMBDA_FILES)

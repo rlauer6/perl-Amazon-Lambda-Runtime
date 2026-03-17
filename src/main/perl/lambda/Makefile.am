@@ -99,6 +99,14 @@ RUNTIME_LAYER_ARN_STORE = \
 BOOTSTRAP = \
     bootstrap.in
 
+CPAN_BUILDSPEC = \
+    cpan-buildspec.yml.in
+
+GCPAN_BUILDSPEC = $(CPAN_BUILDSPEC:.in=)
+
+$(GCPAN_BUILDSPEC): % :%.in
+	$(do_subst) $< > $@
+
 GBOOTSTRAP = $(BOOTSTRAP:.in=)
 
 GPLAMBDA = $(PLAMBDA:.pl.in=.pl)
@@ -124,7 +132,6 @@ $(GLAMBDA): $(GLAMBDA_RUNTIME_MODULE)
 
 $(GBOOTSTRAP): % : %.in
 	$(do_subst) $< > $@
-	chmod +x $@
 
 LAMBDA_LIBS = \
     lambda-libs
@@ -198,7 +205,7 @@ $(PERL_RUNTIME_PKG): \
 	  $(MKDIR) -p $$cpan_builddir/plambda; \
 	  $(CP) $$a $$cpan_builddir/plambda/; \
 	done; \
-	if ! $(CPANM) $$CPAN_MIRROR -n --no-man-pages -L $$cpan_builddir/local --cpanfile $(RUNTIME_CPANFILE) --installdeps .; then \
+	if ! $(CPANM) $$CPAN_MIRROR -n --no-man-pages -l $$cpan_builddir/local --cpanfile $(RUNTIME_CPANFILE) --installdeps .; then \
 	  echo "ERROR: cpanm failures detected - check $$HOME/.cpanm/build.log"; \
 	  exit 1; \
 	fi; \
@@ -315,6 +322,43 @@ PERLINCLUDE = \
 # Typically the two targets below are the ones you will use in practice
 # - use `make runtime-layer` when you want to create a new custom Perl runtime layer
 # - use `make lambda` when you want to create or update a Lambda
+
+CPAN_DISTRIBUTION = Amazon-Lambda-Runtime-$(PACKAGE_VERSION).tar.gz
+
+PERL_LAYER = perl-$(PERL_LAYER_VERSION).zip
+
+Dockerfile.perl: % :%.in
+	$(do_subst) $< > $@
+
+perl-docker: Dockerfile.perl
+	docker build -f Dockerfile.perl . -t perl-$(PERL_LAYER_VERSION) | tee $$(basename $@ .id).log; \
+	cat $$(basename $@ .id).log | grep "Successfully built" | awk '{print $$3}' > $@
+
+perl-$(PERL_LAYER_VERSION).zip: perl-docker
+	docker run --name perl-docker perl-$(PERL_LAYER_VERSION)
+	docker cp perl-docker:/tmp/perl-$(PERL_LAYER_VERSION).zip $@
+	touch $@
+	docker rm perl-docker
+
+$(CPAN_DISTRIBUTION): $(GCPAN_BUILDSPEC) runtime-module
+	make-cpan-dist -b $(GCPAN_BUILDSPEC)
+
+Dockerfile.runtime: % :%.in
+	$(do_subst) $< > $@
+
+perl-$(PERL_LAYER_VERSION)-runtime.zip: runtime-docker
+	docker run --name perl-runtime perl-$(PERL_LAYER_VERSION)-runtime
+	docker cp perl-runtime:/tmp/perl-$(PERL_LAYER_VERSION)-runtime.zip $@
+	touch $@
+	docker rm perl-runtime
+
+runtime: perl-$(PERL_LAYER_VERSION)-runtime.zip
+
+.PHONY: runtime
+
+runtime-docker: $(CPAN_DISTRIBUTION) Dockerfile.runtime perl-$(PERL_LAYER_VERSION).zip
+	docker build -f Dockerfile.runtime . -t perl-$(PERL_LAYER_VERSION)-runtime | tee $$(basename $@ .id).log; \
+	cat $$(basename $@ .id).log | grep "Successfully built" | awk '{print $$3}' > $@
 
 runtime-module: $(GLAMBDA_RUNTIME_MODULES) $(PERL_RUNTIME)
 

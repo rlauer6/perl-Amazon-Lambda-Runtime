@@ -4,11 +4,11 @@ use strict;
 use warnings;
 
 BEGIN {
-  
-  use lib '@perl5libdir@', '@datadir@/perl5', '@libexecdir@';
-  
+  use lib '@perl5libdir@', '@datadir@/perl5', '@libexecdir@';  
 }
 
+#./configure --with-perl-version=5.28.1 -with-email="Rob Lauer <rlauer6@comcast.net>" --with-role=plambda/lambda-role --with-aws-account=311974035819 --with-aws-profile=sandbox --with-runtime-layer-arn=arn:aws:lambda:us-east-1:311974035819:layer:perl-runtime-5_28_1:4
+  
 # Utility to assist in developing Perl Lambdas
 # ...this is a POC to tease out requirements
 
@@ -36,53 +36,17 @@ use JSON;
 
 use Term::ANSIColor;
 use Text::ASCIITable;
+use Try::Tiny;
 
 use Scalar::Util qw/reftype/;
 use YAML::Syck;
 
 use Amazon::Plambda::Message qw/fatal_error warning_message non_fatal_error red green yellow orange blue/;
 
-require 'command_install.pl';
-require 'command_list_layers.pl';
-require 'command_download.pl';
-require 'command_view.pl';
-require 'command_parse_config.pl';
-require 'command_invoke.pl';
-require 'command_publish.pl';
-require 'command_clean.pl';
-require 'command_list_roles.pl';
-require 'command_list_versions.pl';
-require 'command_delete_function.pl';
-require 'command_delete_runtime_layers.pl';
-require 'command_delete.pl';
-require 'command_init.pl';
-require 'command_list_functions.pl';
-require 'command_state.pl';
-require 'command_list.pl';
-require 'command_set.pl';
-require 'command_config.pl';
-
 my $AWS_CLI;
 my $MAKE;
 my $POD2MAN;
 my $SCANDEPS;
-
-# +----------------------------+
-# | AUTOCONF/CONFIGURE OPTIONS |
-# +----------------------------+
-
-my %CONFIGURE = (
-                 HANDLER()            => undef,
-                 AWS_PROFILE()        => undef,
-                 AWS_ACCOUNT()        => undef,
-                 ROLE()               => undef,
-                 PERL_VERSION()       => undef,
-                 VPC_CONFIG()         => undef,
-                 ENVIRONMENT()        => undef,
-                 REGION()             => undef,
-                 TIMEOUT()            => undef
-                );
-
 
 # +-----------+
 # |  LOGGING  |
@@ -697,6 +661,30 @@ sub run_command {
   my $options = $args{options};
   my $plambda = $args{plambda};
   
+  my @parms = @{$options->{parms}};
+  
+  my ($name, $path, $ext) = fileparse($0, qr/\..*$/);
+
+  my $perl_file;
+  
+  if ( $command eq 'build' ) {
+    $perl_file = "command_install.pl";
+  }
+  elsif ( $command eq 'list' ) {
+    $command = 'list-' . $parms[0];
+    $perl_file = 'command_list_' . ($parms[0] . '.pl');
+  }
+  else {
+    $perl_file = 'command_' . $command . '.pl';
+  }
+
+  try {
+    require "$path/$perl_file";
+  }
+  catch {
+    die "could not execute ${path}${perl_file}\n";
+  };
+  
   my ($handler, $module) = eval {
     my $handler = $plambda->get_lambda_config->get_handler;
     
@@ -714,13 +702,23 @@ sub run_command {
       last;
     };
 
-    /list\-versions/ && do {
+    /^list\-versions/ && do {
       command_list_versions(command => $command, options => $options, handler => $handler, module => $module, plambda => $plambda);
       last;
     };
   
-    /list/ && do {
-      command_list( command => $command, options => $options, handler => $handler, module => $module, plambda => $plambda);
+    /^list\-layers/ && do {
+      command_list_layers( command => $command, options => $options, handler => $handler, module => $module, plambda => $plambda);
+      last;
+    };
+
+    /^list\-functions/ && do {
+      command_list_functions( command => $command, options => $options, handler => $handler, module => $module, plambda => $plambda);
+      last;
+    };
+
+    /^list\-roles/ && do {
+      command_list_roles( command => $command, options => $options, handler => $handler, module => $module, plambda => $plambda);
       last;
     };
 
@@ -791,6 +789,11 @@ sub run_command {
       command_download( command => $command, options => $options, handler => $handler, module => $module, plambda => $plambda);
       last;
     };
+
+    /^create-layer$/ && do {
+      command_create_layer( command => $command, options => $options, handler => $handler, module => $module, plambda => $plambda);
+      last;
+    };
       
     /help/ && do {
       help(plambda => $plambda);
@@ -813,6 +816,7 @@ unless  ( GetOptions(\%options,
                      "alias=s",
                      "account=s",
                      "color!",
+                     "cpanfile=s",
                      "dryrun|d",
                      "force|f",
                      "handler|H=s",
